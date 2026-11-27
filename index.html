@@ -257,11 +257,35 @@ function renderTeams(teams, q) {
   return shown;
 }
 
-function renderPlayers(teams, q) {
+function allPlayers() {
+  const d = state.data;
+  if (!d) return [];
+  return (d.servers || []).flatMap((s) =>
+    (s.players || []).map((p) => ({ ...p, server: s.name, sid: s.id }))
+  );
+}
+
+// Players who aren't on any team are grouped into an "N/A" card.
+function naTeams() {
+  const d = state.data;
+  if (!d) return [];
+  return (d.servers || [])
+    .map((s) => ({
+      name: "N/A (no team)",
+      color: "#8b8b99",
+      members: (s.players || []).filter((p) => !p.team),
+      server: s.name,
+      sid: s.id,
+    }))
+    .filter((t) => t.members.length);
+}
+
+function renderPlayers(q) {
   const out = $("results");
-  const players = teams
-    .flatMap((t) => t.members.map((m) => ({ ...m, team: t.name, color: t.color, server: t.server })))
-    .filter((p) => !q || norm(p.name).includes(q))
+  const sid = state.server;
+  const players = allPlayers()
+    .filter((p) => sid === "all" || p.sid === sid)
+    .filter((p) => !q || norm(p.name).includes(q) || norm(p.team || "n/a").includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const rows = el("div", "rows");
@@ -270,8 +294,8 @@ function renderPlayers(teams, q) {
     row.appendChild(avatar(p, 36));
     row.appendChild(el("span", "pname", p.name));
     if (p.owner) row.appendChild(el("span", "badge owner", "Owner"));
-    const pill = el("span", "pill", p.team);
-    pill.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#5865f2");
+    const pill = el("span", "pill", p.team || "N/A");
+    pill.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(p.color || "") ? p.color : "#8b8b99");
     row.appendChild(pill);
     if (state.data.servers.length > 1) row.appendChild(el("span", "tmeta", p.server));
     rows.appendChild(row);
@@ -285,16 +309,17 @@ function render() {
   out.replaceChildren();
   if (!state.data) return;
 
-  let teams = allTeams();
-  if (state.server !== "all") teams = teams.filter((t) => t.sid === state.server);
+  const sid = state.server;
+  let teams = allTeams().filter((t) => sid === "all" || t.sid === sid);
   teams.sort((a, b) =>
     state.sort === "size"
       ? b.members.length - a.members.length || a.name.localeCompare(b.name)
       : a.name.localeCompare(b.name)
   );
+  teams = teams.concat(naTeams().filter((t) => sid === "all" || t.sid === sid));
 
   const q = norm(state.q.trim());
-  const shown = state.mode === "players" ? renderPlayers(teams, q) : renderTeams(teams, q);
+  const shown = state.mode === "players" ? renderPlayers(q) : renderTeams(teams, q);
 
   const noun = state.mode === "players" ? "player" : "team";
   $("count").textContent = shown + " " + noun + (shown === 1 ? "" : "s");
